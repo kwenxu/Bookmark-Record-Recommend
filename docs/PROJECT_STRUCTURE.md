@@ -87,5 +87,4 @@ Bookmark-Record-Recommend-main/
 - `docs/PROJECT_STRUCTURE.md`：当前文件结构。
 - `docs/S_SCORE_ALGORITHM_V6_4.md`：当前 S 值算法 v6.4、书签树/浏览历史维护桶和同步推送说明。
 - `docs/LIMITATIONS_AND_COMPROMISES.md`：当前限制和妥协。
-- `docs/CHANGELOG.md`：当前整理后的更新记录。
 - `docs/归档/`：历史计划、旧审计和阶段性验收材料。归档正文不代表当前实现规范。

@@ -8474,7 +8474,6 @@ async function scheduleScoreUpdateByUrl(url, options = {}) {
       const urlKeySet = new Set(urls.map(normalizeScoreUrlKey).filter(Boolean));
       if (urlKeySet.size === 0) {
         bookmarkVisitBatchCanClearDirty = true;
-        if (bookmarkVisitUrls.size > 0) await clearBookmarkVisitHistoryDirtyIfSettled();
         return;
       }
 
@@ -8494,7 +8493,6 @@ async function scheduleScoreUpdateByUrl(url, options = {}) {
         if (idSet.size === 0) {
           // 事件到达后书签已被删除时，已不再有任何书签派生数据需要同步。
           bookmarkVisitBatchCanClearDirty = true;
-          if (bookmarkVisitUrls.size > 0) await clearBookmarkVisitHistoryDirtyIfSettled();
           return;
         }
         let historySynced = false;
@@ -8521,7 +8519,6 @@ async function scheduleScoreUpdateByUrl(url, options = {}) {
         }
         if (bookmarkVisitUrls.size > 0 && historySynced) {
           bookmarkVisitBatchCanClearDirty = true;
-          await clearBookmarkVisitHistoryDirtyIfSettled();
         }
         return;
       }
@@ -8570,7 +8567,6 @@ async function scheduleScoreUpdateByUrl(url, options = {}) {
       }
       if (bookmarkVisitUrls.size > 0 && historySynced && !bookmarkVisitSyncFailed) {
         bookmarkVisitBatchCanClearDirty = true;
-        await clearBookmarkVisitHistoryDirtyIfSettled();
       }
     } catch (e) {
     } finally {

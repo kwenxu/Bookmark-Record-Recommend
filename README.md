@@ -37,10 +37,7 @@ It is also an ecosystem-related project for [Bookmark-Canvas](https://github.com
 - [`docs/归档/00--归档索引-请先读.md`](docs/%E5%BD%92%E6%A1%A3/00--%E5%BD%92%E6%A1%A3%E7%B4%A2%E5%BC%95-%E8%AF%B7%E5%85%88%E8%AF%BB.md): historical archive index and deletion candidates
 
 ### Changelog
-> [!NOTE]
-> #### v0.4.8
-> - **Export ecosystem expansion**: Push & Analyze and manual exports can target GitHub, local files, or both. GitHub manual exports are organized under `manual-export/<category>/<date>/` and remain separate from normal sync and pull flows. Related Records now supports right-click context exports for any item, configurable before/after ranges, and preserved orange-selection semantics; Click Ranking adds single-item exports.
-> - **UX and documentation polish**: recommendation modes now include notes on backup/restore and S-score recalculation; favicon warm-up is capped at 150 unique domains; bookmark-event API audit and multilingual documentation groundwork were added.
+- [Release notes](https://github.com/Browser-bookmark-hub/Bookmark-Record-Recommend/releases)
 
 ### References
 
