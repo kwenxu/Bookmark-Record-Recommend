@@ -97,6 +97,8 @@ let syncViewBound = false;
 let syncViewInitialized = false;
 let syncInitialRuleDocEnsured = false;
 let syncConfigState = null;
+let syncConfigStorageHydrated = false;
+let syncConfigStorageHydrationPromise = null;
 let syncDocsState = [];
 let syncCurrentDocId = null;
 let syncFilesPageIndex = 0;
@@ -398,6 +400,14 @@ let browsingClickRankingStatsPromises = new Map();
 let browsingClickRankingRetryTimer = null;
 const BROWSING_RANKING_TRANSIENT_RETRY_MS = 1200;
 const BROWSING_RANKING_TRANSIENT_CACHE_TTL_MS = 2600;
+// 侧边栏冷启动时书签树偶发返回空。getBookmarkUrlsAndTitles 已经不缓存这种空结果，
+// 但排行这边如果把「暂无书签」当成确定结论写进缓存，本次生命周期就再也翻不了案。
+// 允许有限次重判；用完仍为空才认定用户确实没有书签。
+// 「书签树是否已就绪」是全局状态，与排行的 range 无关，所以这里用单个计数而非按 range 分桶。
+let browsingRankingEmptyBookmarkRecheckCount = 0;
+// 递增退避：冷启动慢的机器上书签树可能要好几秒才就绪，等距重试很容易在 3~4 秒内就把额度烧完。
+const BROWSING_RANKING_EMPTY_BOOKMARK_RECHECK_DELAYS_MS = [1200, 2400, 4800, 9600];
+const BROWSING_RANKING_EMPTY_BOOKMARK_RECHECK_MAX = BROWSING_RANKING_EMPTY_BOOKMARK_RECHECK_DELAYS_MS.length;
 
 const bookmarkUrlSet = new Set();
 const bookmarkTitleSet = new Set(); // 书签标题集合（用于标题匹配的实时刷新）
@@ -1791,9 +1801,13 @@ async function updateTimeTrackingWidget() {
                 });
             } else {
                 // Empty State within Ranking
+                // 读不到书签是权限/环境问题，和「暂无点击记录」是两回事，不能共用同一句文案。
                 const emptyDiv = document.createElement('div');
                 emptyDiv.className = 'time-tracking-widget-empty';
-                emptyDiv.innerHTML = `<span>${emptyText}</span>`;
+                const emptyMessage = stats && stats.error === 'noBookmarksApi'
+                    ? getWidgetsBookmarkApiErrorText()
+                    : emptyText;
+                emptyDiv.innerHTML = `<span>${emptyMessage}</span>`;
                 widgetList.appendChild(emptyDiv);
             }
 
@@ -12990,6 +13004,44 @@ function sanitizeManualExportFilename(filename = '') {
     return normalizeSyncDownloadPathSegment(basename || `manual-export-${buildRankingExportDateKey(Date.now())}.txt`);
 }
 
+// 同一秒内已经用掉的文件名 -> 已分配次数。只用于本次会话内的去重。
+let manualExportFilenameSequences = new Map();
+const MANUAL_EXPORT_FILENAME_SEQUENCE_LIMIT = 200;
+
+function insertManualExportFilenameSuffix(filename = '', suffix = '') {
+    const safeName = String(filename || '').trim();
+    if (!safeName || !suffix) return safeName;
+    const dotIndex = safeName.lastIndexOf('.');
+    if (dotIndex <= 0) return `${safeName}_${suffix}`;
+    return `${safeName.slice(0, dotIndex)}_${suffix}${safeName.slice(dotIndex)}`;
+}
+
+// 目录只精确到天，而勾选模式下的文件名是固定文案，同一天导出两次会撞名，
+// GitHub 提交会直接覆盖同路径文件。所以文件名要带上到秒的时间。
+function stampManualExportFilename(filename = '', timestamp = Date.now()) {
+    return insertManualExportFilenameSuffix(filename, buildSyncTimeKey(timestamp));
+}
+
+// 秒级时间戳仍有极小概率在同一秒内被用两次（例如同一次导出里两个同名文件），
+// 这里再分配一个会话内序号，保证本地和 GitHub 拿到的是同一个确定的最终文件名。
+function createManualExportFilename(filename = '', timestamp = Date.now()) {
+    const stamped = stampManualExportFilename(filename, timestamp);
+    if (!stamped) return stamped;
+    if (!(manualExportFilenameSequences instanceof Map)) {
+        manualExportFilenameSequences = new Map();
+    }
+    // 只是防撞名，不需要留全量历史；超出上限直接清空，最坏情况退化成「不去重」。
+    if (manualExportFilenameSequences.size > MANUAL_EXPORT_FILENAME_SEQUENCE_LIMIT) {
+        manualExportFilenameSequences.clear();
+    }
+    const previousCount = Number(manualExportFilenameSequences.get(stamped) || 0);
+    manualExportFilenameSequences.set(stamped, previousCount + 1);
+    if (previousCount === 0) return stamped;
+    return insertManualExportFilenameSuffix(stamped, String(previousCount));
+}
+
+// 注意：传进来的 filename 必须已经过 createManualExportFilename 处理（唯一调用方是 exportManualFile）。
+// 这里不再兜底盖戳，避免同一次导出的本地文件与远端文件各自盖出不同的时间戳。
 function buildManualExportLocalPath(filename = '', categoryKey = '', timestamp = Date.now()) {
     return joinSyncRelativePath(
         getManualExportLocalRootFolderName(),
@@ -13010,6 +13062,7 @@ function buildManualExportGitHubRepoConfig(configInput = syncConfigState) {
     });
 }
 
+// 同上：filename 必须是已经定好的最终名字。
 function buildManualExportRemotePath(filename = '', categoryKey = '', timestamp = Date.now()) {
     const repoConfig = buildManualExportGitHubRepoConfig(syncConfigState);
     return joinSyncRelativePath(
@@ -13100,11 +13153,19 @@ function hydrateManualExportDestinationControls(root = document) {
             saveManualExportDestinations(next);
             applyManualExportDestinationsToControls(next);
             if (next.includes(MANUAL_EXPORT_DESTINATION_GITHUB)) {
-                try {
-                    if (typeof readSyncConfigFromUI === 'function') readSyncConfigFromUI();
+                ensureSyncGithubConfigReady().then(() => {
+                    // 读存储是异步的，期间用户可能已经把 GitHub 取消勾选了，
+                    // 这时候再弹「请先配置」就是一条已经不成立的提示。
+                    const stillSelected = normalizeManualExportDestinations(
+                        Array.from(group.querySelectorAll('input[data-manual-export-destination]:checked'))
+                            .map((item) => item.value)
+                    ).includes(MANUAL_EXPORT_DESTINATION_GITHUB);
+                    if (!stillSelected) return;
                     const missing = getManualExportGitHubMissingReason(buildManualExportGitHubRepoConfig(syncConfigState));
                     if (missing.code) showToast(getRankingExportText('githubNotConfigured'));
-                } catch (_) { }
+                }).catch((error) => {
+                    console.warn('[ManualExport] 检查 GitHub 配置失败:', error);
+                });
             }
         });
     });
@@ -13140,10 +13201,53 @@ function getManualExportGitHubMissingReason(repoConfig) {
     return { code: '', text: '' };
 }
 
+// GitHub 配置是持久化的，且「推送与分析」里的输入框改一下就自动落盘。
+// 手动导出首次使用前需要按需水合，但“配置尚未加载”不能与“用户正在编辑且暂未填完”混为一谈。
+async function ensureSyncGithubConfigReady() {
+    // 内存里已经是一份可用配置，就不必读存储了。
+    // 注意这里不能顺手把 syncConfigStorageHydrated 置为 true——存储压根没读过，
+    // 这个标志的含义是「已从存储加载」，谎报会让后续真正需要补读时被跳过。
+    if (!getManualExportGitHubMissingReason(buildManualExportGitHubRepoConfig(syncConfigState)).code) {
+        return syncConfigState;
+    }
+
+    if (syncConfigStorageHydrated) return syncConfigState;
+    if (syncConfigStorageHydrationPromise) return await syncConfigStorageHydrationPromise;
+
+    const configBeforeHydration = syncConfigState;
+    syncConfigStorageHydrationPromise = (async () => {
+        try {
+            const result = await syncStorageGet([SYNC_CONFIG_STORAGE_KEY]);
+            const stored = result?.[SYNC_CONFIG_STORAGE_KEY] || null;
+
+            // 输入框变更会替换 syncConfigState。若水合期间用户开始编辑，保留内存值，
+            // 不用旧的持久化配置覆盖，更不能把数据导出到旧仓库。
+            if (syncConfigState !== configBeforeHydration) {
+                syncConfigStorageHydrated = true;
+                return syncConfigState;
+            }
+
+            if (stored && typeof stored === 'object') {
+                const storedHasNamingVersion = Object.prototype.hasOwnProperty.call(stored, 'syncOutputNamingVersion');
+                syncConfigState = normalizeSyncConfig(stored, {
+                    defaultOutputNamingVersion: storedHasNamingVersion ? getSyncRuntimeVersion() : ''
+                });
+            }
+            syncConfigStorageHydrated = true;
+        } catch (error) {
+            console.warn('[ManualExport] 读取同步配置失败:', error);
+        }
+        return syncConfigState;
+    })().finally(() => {
+        syncConfigStorageHydrationPromise = null;
+    });
+
+    return await syncConfigStorageHydrationPromise;
+}
+
+// filename 必须已经是最终名字（含时间戳），由 exportManualFile 统一分配。
 async function uploadManualExportFileToGitHub({ text = '', filename = '', category = 'manual-export', mimeType = '', timestamp = Date.now() } = {}) {
-    try {
-        if (typeof readSyncConfigFromUI === 'function') readSyncConfigFromUI();
-    } catch (_) { }
+    await ensureSyncGithubConfigReady();
     const repoConfig = buildManualExportGitHubRepoConfig(syncConfigState);
     const missing = getManualExportGitHubMissingReason(repoConfig);
     if (missing.code) {
@@ -13317,7 +13421,7 @@ async function exportManualFile({
     timestamp = Date.now()
 } = {}) {
     const normalizedDestinations = normalizeManualExportDestinations(destinations || destination);
-    const safeFilename = sanitizeManualExportFilename(filename);
+    const safeFilename = createManualExportFilename(sanitizeManualExportFilename(filename), timestamp);
     const content = String(text == null ? '' : text);
     const runDestination = async (normalizedDestination) => {
         if (normalizedDestination === MANUAL_EXPORT_DESTINATION_GITHUB) {
@@ -18407,6 +18511,7 @@ async function loadSyncStateFromStorage() {
             ? ''
             : getSyncRuntimeVersion()
     });
+    syncConfigStorageHydrated = true;
     syncActivityState = normalizeSyncActivityState(result?.[SYNC_ACTIVITY_STORAGE_KEY] || null);
     syncRepoCollapsed = false;
     syncPushPackageInfoVisible = false;
@@ -24410,6 +24515,11 @@ function getWidgetsLoadingText() {
     return currentLang === 'zh_CN' ? '加载中...' : 'Loading...';
 }
 
+// 小组件位置窄，只放结论；具体怎么处理在完整点击排行里给（读取书签失败 + 权限提示）。
+function getWidgetsBookmarkApiErrorText() {
+    return currentLang === 'zh_CN' ? '读取书签失败' : 'Failed to read bookmarks';
+}
+
 function isWidgetsRankingStatsTransientLoading(stats) {
     return Boolean(
         stats
@@ -28389,6 +28499,17 @@ async function updateWidgetsRankingWidget(options = {}) {
                     widgetsRankingRenderSignature = nextSignature;
                 }
                 markWidgetsDirty('ranking', { delayMs: 260 });
+                return true;
+            }
+
+            // 读不到书签是环境/权限问题，不能跟「暂无点击记录」共用一个空态：
+            // 那会让小组件和完整点击排行给出两个不一样的结论，也把可处理的权限问题盖掉。
+            // 这里不安排重试，权限恢复后书签事件会清缓存重算。
+            if (stats && stats.error === 'noBookmarksApi') {
+                const nextSignature = `error::noBookmarksApi::${currentRange}::${currentMode}::${currentVisualMode}::${currentLang}`;
+                if (widgetsRankingRenderSignature === nextSignature) return false;
+                widgetList.innerHTML = `<div class="time-tracking-widget-empty"><span>${getWidgetsBookmarkApiErrorText()}</span></div>`;
+                widgetsRankingRenderSignature = nextSignature;
                 return true;
             }
             items = await getWidgetsRankingModeItems(currentRange, stats, currentMode);
@@ -32910,7 +33031,10 @@ function clearBrowsingRankingTransientRetryTimer() {
     browsingClickRankingRetryTimer = null;
 }
 
-function resetBrowsingRankingDerivedCache() {
+function resetBrowsingRankingDerivedCache(options = {}) {
+    if (options.resetEmptyBookmarkRechecks !== false) {
+        browsingRankingEmptyBookmarkRecheckCount = 0;
+    }
     browsingClickRankingStats = null;
     if (browsingClickRankingStatsCache instanceof Map) {
         browsingClickRankingStatsCache.clear();
@@ -32978,7 +33102,7 @@ function scheduleBrowsingRankingTransientRetry(delayMs = BROWSING_RANKING_TRANSI
         browsingClickRankingRetryTimer = null;
         if (!browsingClickRankingStats) return;
         if (browsingClickRankingStats.error !== 'noBookmarks' || browsingClickRankingStats.transient !== true) return;
-        resetBrowsingRankingDerivedCache();
+        resetBrowsingRankingDerivedCache({ resetEmptyBookmarkRechecks: false });
         markWidgetsDirty(['ranking', 'related', 'historyWeek'], { delayMs: 120 });
         try {
             refreshActiveBrowsingRankingIfVisible();
@@ -33002,7 +33126,10 @@ function cacheBrowsingRankingError(error, options = {}) {
 
     if (transient) {
         payload.transient = true;
-        payload.expiresAt = Date.now() + BROWSING_RANKING_TRANSIENT_CACHE_TTL_MS;
+        // 缓存至少要撑到下一次重试，否则中途任何一次请求都会提前重算、
+        // 把重判额度按刷新频率而不是按退避节奏烧掉。
+        const retryMs = Math.max(0, Number(options.retryMs) || 0);
+        payload.expiresAt = Date.now() + Math.max(BROWSING_RANKING_TRANSIENT_CACHE_TTL_MS, retryMs);
         scheduleBrowsingRankingTransientRetry(options.retryMs);
     }
 
@@ -33012,6 +33139,29 @@ function cacheBrowsingRankingError(error, options = {}) {
     }
     browsingClickRankingStatsCache.set(safeRange, payload);
     return payload;
+}
+
+// 书签集合为空有两种可能：冷启动时书签树还没就绪（竞态），或用户确实一个书签都没有。
+// 前几次按「还没就绪」处理，走 transient 让缓存过期后自动重判；额度用完才当成确定结论。
+function cacheBrowsingRankingEmptyBookmarkError(range) {
+    const safeRange = normalizeBrowsingRankingStatsRange(range);
+    const recheckCount = Math.max(0, Number(browsingRankingEmptyBookmarkRecheckCount) || 0);
+    const canRecheck = recheckCount < BROWSING_RANKING_EMPTY_BOOKMARK_RECHECK_MAX;
+    if (!canRecheck) {
+        return cacheBrowsingRankingError('noBookmarks', { range: safeRange });
+    }
+    browsingRankingEmptyBookmarkRecheckCount = recheckCount + 1;
+    return cacheBrowsingRankingError('noBookmarks', {
+        transient: true,
+        range: safeRange,
+        retryMs: BROWSING_RANKING_EMPTY_BOOKMARK_RECHECK_DELAYS_MS[recheckCount]
+    });
+}
+
+// 书签接口读不到（无权限 / 环境不支持 / getTree 报错）跟「用户没有书签」是两回事：
+// 前者重判多少次都不会变，也不该复用空态的重判额度，更不该显示成「暂无书签可统计」。
+function cacheBrowsingRankingBookmarkApiError(range) {
+    return cacheBrowsingRankingError('noBookmarksApi', { range: normalizeBrowsingRankingStatsRange(range) });
 }
 
 function shouldReuseBrowsingRankingStatsCache(range = 'all') {
@@ -33348,13 +33498,19 @@ async function ensureBrowsingClickRankingStats(range = 'all', options = {}) {
             bookmarkData = await getBookmarkUrlsAndTitles();
         } catch (error) {
             console.warn('[BrowsingRanking] 获取书签URL和标题失败:', error);
-            return cacheBrowsingRankingError('noBookmarks', { range: safeRange });
+            return cacheBrowsingRankingBookmarkApiError(safeRange);
         }
 
+        // unavailable / 拿不到 info = 压根没读成书签（无接口或 getTree 报错），重判多少次都一样；
+        // 读到了但是空的 = 可能是冷启动竞态，交给重判。
         const bookmarkInfoByUrl = bookmarkData && bookmarkData.info ? bookmarkData.info : null;
-        if (!bookmarkInfoByUrl || bookmarkInfoByUrl.size === 0) {
-            return cacheBrowsingRankingError('noBookmarks', { range: safeRange });
+        if (!bookmarkData || bookmarkData.unavailable === true || !bookmarkInfoByUrl) {
+            return cacheBrowsingRankingBookmarkApiError(safeRange);
         }
+        if (bookmarkInfoByUrl.size === 0) {
+            return cacheBrowsingRankingEmptyBookmarkError(safeRange);
+        }
+        browsingRankingEmptyBookmarkRecheckCount = 0;
 
         const rangeStartMs = safeRange === 'all'
             ? 0
@@ -34307,6 +34463,29 @@ async function loadBrowsingClickRanking(range) {
                     <div class="empty-state-description">${desc}</div>
                 </div>
             `;
+            return;
+        }
+
+        if (stats.error === 'noBookmarksApi') {
+            const title = isZh ? '读取书签失败' : 'Failed to read bookmarks';
+            const desc = isZh
+                ? '请确认扩展已获得浏览器的书签权限，然后重新打开侧边栏。'
+                : 'Please ensure the extension has permission to access bookmarks, then reopen the sidebar.';
+
+            listContainer.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-state-icon"><i class="fas fa-ban"></i></div>
+                    <div class="empty-state-title">${title}</div>
+                    <div class="empty-state-description">${desc}</div>
+                </div>
+            `;
+            return;
+        }
+
+        // 还在重判额度内，说明「没有书签」这个结论尚未确定（多半是冷启动时书签树还没就绪）。
+        // 这里保持上面已经画好的「正在读取」，等重判定时器就绪后会重新渲染，
+        // 而不是先给用户一个会自己变掉的确定结论。
+        if (stats.error === 'noBookmarks' && stats.transient === true) {
             return;
         }
 
@@ -45425,7 +45604,9 @@ async function getBookmarkUrlsAndTitles() {
 
     const browserAPI = (typeof chrome !== 'undefined') ? chrome : browser;
     if (!browserAPI || !browserAPI.bookmarks || !browserAPI.bookmarks.getTree) {
-        return { urls: new Set(), titles: new Set() };
+        // unavailable 用来把「读不到书签」和「读到了、但是空的」分开，
+        // 调用方（如点击排行）据此决定是重判还是直接报环境问题。
+        return { urls: new Set(), titles: new Set(), unavailable: true };
     }
 
     const urls = new Set();
@@ -45484,7 +45665,7 @@ async function getBookmarkUrlsAndTitles() {
         return { urls, titles, info };
     } catch (error) {
         console.error('[BrowsingRelated] 获取书签URL和标题失败:', error);
-        return { urls: new Set(), titles: new Set(), info: new Map() };
+        return { urls: new Set(), titles: new Set(), info: new Map(), unavailable: true };
     }
 }
 

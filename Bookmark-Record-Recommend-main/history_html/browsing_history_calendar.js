@@ -3086,7 +3086,13 @@ class BrowsingHistoryCalendar {
             const exportBtn = this.createInlineExportButton({
                 title: exportTitle,
                 type: 'all',
-                data: { viewLevel: 'month', year: this.currentYear, month: this.currentMonth }
+                data: {
+                    viewLevel: 'month',
+                    year: this.currentYear,
+                    month: this.currentMonth,
+                    // 标题此时是「所有选中的书签」，导出范围必须跟着标题走（勾选可跨月）
+                    selectionScoped: this.selectMode === true
+                }
             });
 
             // 创建排序按钮
@@ -4843,7 +4849,13 @@ class BrowsingHistoryCalendar {
                 const exportBtn = this.createInlineExportButton({
                     title: exportTitle,
                     type: 'all',
-                    data: { viewLevel: 'week', weekStart: this.currentWeekStart }
+                    data: {
+                        viewLevel: 'week',
+                        // 上一周/下一周是就地改 currentWeekStart，这里必须拷贝，否则范围会跟着导航漂移
+                        weekStart: new Date(this.currentWeekStart),
+                        // 标题此时是「所有选中的书签」，导出范围必须跟着标题走（勾选可跨周）
+                        selectionScoped: this.selectMode === true
+                    }
                 });
 
                 // 创建排序按钮
@@ -5160,12 +5172,14 @@ class BrowsingHistoryCalendar {
             `;
 
             // 创建导出按钮 - 日视图下使用「全部」作为标题
+            // 这里的标题恒为当天，不随勾选模式变化，所以范围也只能是当天（不加 selectionScoped）
             const dayTitle = t('calendarYearMonthDay', this.currentDay.getFullYear(), this.currentDay.getMonth() + 1, this.currentDay.getDate());
             const headerText = currentLang === 'zh_CN' ? `${dayTitle}` : dayTitle;
             const exportBtn = this.createInlineExportButton({
                 title: headerText,
                 type: 'all',
-                data: { viewLevel: 'day', date: this.currentDay }
+                // 前一天/后一天是就地改 currentDay，这里必须拷贝，否则范围会跟着导航漂移
+                data: { viewLevel: 'day', date: new Date(this.currentDay) }
             });
 
             // 创建排序按钮
@@ -5668,7 +5682,10 @@ class BrowsingHistoryCalendar {
     }
 
     getSelectedExportHistoryDateKeys() {
-        if (!this.selectMode || this.currentExportScope) return [];
+        if (!this.selectMode) return [];
+        // 指向某一段的 scope（日/周/小时，以及日视图那个「全部」）应当盖过勾选；
+        // 只有打了 selectionScoped 的 scope 代表的就是勾选本身。
+        if (this.currentExportScope && !this.isSelectionScopedExport()) return [];
         return Array.from(this.selectedDates || [])
             .map(dateKey => String(dateKey || '').trim())
             .filter(dateKey => /^\d{4}-\d{2}-\d{2}$/.test(dateKey))
@@ -5712,28 +5729,10 @@ class BrowsingHistoryCalendar {
             }
         }
 
-        if (scope && scope.type === 'all' && scope.data) {
-            const data = scope.data;
-            if (data.viewLevel === 'day' && data.date) {
-                return dayBounds(data.date);
-            }
-            if (data.viewLevel === 'week' && data.weekStart) {
-                const start = new Date(data.weekStart);
-                if (!Number.isNaN(start.getTime())) {
-                    start.setHours(0, 0, 0, 0);
-                    const end = new Date(start);
-                    end.setDate(end.getDate() + 6);
-                    end.setHours(23, 59, 59, 999);
-                    return { startTime: start.getTime(), endTime: end.getTime() };
-                }
-            }
-            if (data.viewLevel === 'month' && Number.isFinite(Number(data.year)) && Number.isFinite(Number(data.month))) {
-                const year = Number(data.year);
-                const month = Number(data.month);
-                return {
-                    startTime: new Date(year, month, 1, 0, 0, 0, 0).getTime(),
-                    endTime: new Date(year, month + 1, 0, 23, 59, 59, 999).getTime()
-                };
+        if (scope && scope.type === 'all' && !this.isSelectionScopedExport()) {
+            const bounds = this.getExportScopeAllBounds(scope);
+            if (bounds) {
+                return { startTime: bounds.start.getTime(), endTime: bounds.end.getTime() };
             }
         }
 
@@ -5937,6 +5936,65 @@ class BrowsingHistoryCalendar {
         return { success: true, method: 'legacy_download' };
     }
 
+    // 列表标题栏上的导出按钮传的是 type:'all'，这里的「全部」指当前视图内的全部，不是整个库。
+    // 具体看的是哪一层记录在 data.viewLevel 里，据此还原真实边界。
+    getExportScopeAllBounds(scope) {
+        const data = scope && scope.data ? scope.data : null;
+        if (!data) return null;
+
+        if (data.viewLevel === 'day' && data.date) {
+            const start = new Date(data.date);
+            if (Number.isNaN(start.getTime())) return null;
+            start.setHours(0, 0, 0, 0);
+            const end = new Date(start);
+            end.setHours(23, 59, 59, 999);
+            return { start, end };
+        }
+
+        if (data.viewLevel === 'week' && data.weekStart) {
+            const start = new Date(data.weekStart);
+            if (Number.isNaN(start.getTime())) return null;
+            start.setHours(0, 0, 0, 0);
+            const end = new Date(start);
+            end.setDate(end.getDate() + 6);
+            end.setHours(23, 59, 59, 999);
+            return { start, end };
+        }
+
+        if (data.viewLevel === 'month'
+            && Number.isFinite(Number(data.year))
+            && Number.isFinite(Number(data.month))) {
+            const year = Number(data.year);
+            const month = Number(data.month);
+            return {
+                start: new Date(year, month, 1, 0, 0, 0, 0),
+                end: new Date(year, month + 1, 0, 23, 59, 59, 999)
+            };
+        }
+
+        if (data.viewLevel === 'year' && Number.isFinite(Number(data.year))) {
+            const year = Number(data.year);
+            return {
+                start: new Date(year, 0, 1, 0, 0, 0, 0),
+                end: new Date(year, 11, 31, 23, 59, 59, 999)
+            };
+        }
+
+        return null;
+    }
+
+    // 部分列表标题栏按钮在勾选模式下会把标题换成「所有选中的书签」，但传的 type 仍是 'all'。
+    // 这时候「全部」指的是勾选结果本身，而不是按钮所在视图的整段区间（勾选还可能跨月）。
+    // 判据取按钮建出来时打的 selectionScoped 标记，而不是「勾选模式 + type==='all'」——
+    // 后者会把标题没换过（日视图「全部」）的按钮一起算进来，导致文件名写着当天、内容却是勾选集合。
+    isSelectionScopedExport() {
+        return !!(this.selectMode
+            && this.currentExportScope
+            && this.currentExportScope.type === 'all'
+            && this.currentExportScope.data
+            && this.currentExportScope.data.selectionScoped === true);
+    }
+
     // 辅助：判断日期是否在当前导出范围内
     checkDateInScope(dateKey) {
         // 如果有记录的导出范围，使用它
@@ -5971,8 +6029,12 @@ class BrowsingHistoryCalendar {
                         return true;
                     }
                     break;
-                case 'all':
-                    return true;
+                case 'all': {
+                    if (this.isSelectionScopedExport()) break;
+                    const bounds = this.getExportScopeAllBounds(scope);
+                    if (!bounds) return true;
+                    return localDate >= bounds.start && localDate <= bounds.end;
+                }
             }
         }
 
@@ -6041,8 +6103,11 @@ class BrowsingHistoryCalendar {
                     end.setHours(23, 59, 59, 999);
                     return { start, end };
                 }
-                case 'all':
-                    return { start: null, end: null };
+                case 'all': {
+                    if (this.isSelectionScopedExport()) break;
+                    const bounds = this.getExportScopeAllBounds(scope);
+                    return bounds ? { start: bounds.start, end: bounds.end } : { start: null, end: null };
+                }
             }
         }
 
