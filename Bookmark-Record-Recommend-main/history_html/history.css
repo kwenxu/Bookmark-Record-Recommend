@@ -1856,6 +1856,7 @@ html.side-panel-mode .tool-buttons .open-html-btn {
 }
 
 .add-tree-export-control {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1868,15 +1869,87 @@ html.side-panel-mode .tool-buttons .open-html-btn {
 }
 
 .add-tree-export-destination {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 8px);
+    z-index: 2;
     display: inline-flex;
     align-items: center;
     gap: 0;
+    padding: 4px;
+    border: 1px solid var(--border-color);
+    border-radius: 7px;
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-lg);
+    min-width: max-content;
+    white-space: nowrap;
+    transform: translateX(-50%);
+}
+
+.add-tree-export-destination[hidden] {
+    display: none;
+}
+
+.add-tree-export-destination::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -5px;
+    width: 8px;
+    height: 8px;
+    border-right: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-elevated);
+    transform: translateX(-50%) rotate(45deg);
+}
+
+.add-tree-export-toggle {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.add-tree-export-toggle:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.add-tree-export-toggle:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent-primary) 35%, transparent 65%);
+    outline-offset: 1px;
+}
+
+.add-tree-export-toggle i {
+    font-size: 10px;
+    transition: transform 0.16s ease;
+}
+
+.add-tree-export-control.is-expanded .add-tree-export-toggle i {
+    transform: rotate(180deg);
+}
+
+.add-tree-export-popover-anchor {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
 }
 
 .add-tree-export-control .manual-export-destination-group {
+    position: relative;
+    z-index: 1;
     min-height: 26px;
     padding: 0;
     gap: 4px;
+    flex-wrap: nowrap;
     border-color: transparent;
     border-radius: 5px;
     background: transparent;
@@ -1884,8 +1957,9 @@ html.side-panel-mode .tool-buttons .open-html-btn {
 
 .add-tree-export-control .manual-export-destination-option span {
     min-height: 22px;
-    padding: 3px 7px;
+    padding: 2px 6px;
     border-radius: 4px;
+    font-size: 11px;
 }
 
 .add-tree-export-control .add-tree-export-btn {
@@ -1893,6 +1967,7 @@ html.side-panel-mode .tool-buttons .open-html-btn {
     min-height: 26px;
     padding: 0 10px;
     border-radius: 5px;
+    font-size: 12px;
 }
 
 .settings-menu {

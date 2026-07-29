@@ -37786,6 +37786,7 @@ function initAddToPostponedModal() {
     const addBtn = document.getElementById('postponedAddBtn');
     const closeBtn = document.getElementById('addPostponedModalClose');
     const cancelBtn = document.getElementById('addPostponedCancelBtn');
+    const treeExportToggle = document.getElementById('addPostponedTreeExportToggle');
     const treeExportBtn = document.getElementById('addPostponedTreeExportBtn');
     const confirmBtn = document.getElementById('addPostponedConfirmBtn');
     const tabs = modal?.querySelectorAll('.add-postponed-tab');
@@ -37799,6 +37800,12 @@ function initAddToPostponedModal() {
     const hideModal = () => modal.classList.remove('show');
     closeBtn?.addEventListener('click', hideModal);
     cancelBtn?.addEventListener('click', hideModal);
+    treeExportToggle?.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const destination = document.getElementById('addPostponedTreeExportDestination');
+        setAddPostponedTreeExportExpanded(Boolean(destination && destination.hidden));
+    });
     treeExportBtn?.addEventListener('click', async (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -38155,6 +38162,7 @@ function resetAddPostponedModal() {
     if (treeSelectedName) treeSelectedName.textContent = '-';
     const treeExportControl = document.getElementById('addPostponedTreeExportControl');
     if (treeExportControl) treeExportControl.hidden = false;
+    setAddPostponedTreeExportExpanded(false);
     const treeExportBtn = document.getElementById('addPostponedTreeExportBtn');
     if (treeExportBtn) treeExportBtn.hidden = false;
     const treeList = document.getElementById('addBookmarkTreeList');
@@ -38194,6 +38202,25 @@ function resetAddPostponedModal() {
     const panels = modal?.querySelectorAll('.add-postponed-panel');
     tabs?.forEach((t, i) => t.classList.toggle('active', i === 0));
     panels?.forEach((p, i) => p.classList.toggle('active', i === 0));
+}
+
+function setAddPostponedTreeExportExpanded(expanded) {
+    const shouldExpand = expanded === true;
+    const control = document.getElementById('addPostponedTreeExportControl');
+    const destination = document.getElementById('addPostponedTreeExportDestination');
+    const toggle = document.getElementById('addPostponedTreeExportToggle');
+    if (destination) destination.hidden = !shouldExpand;
+    if (control) control.classList.toggle('is-expanded', shouldExpand);
+    if (toggle) {
+        const isZh = currentLang === 'zh_CN';
+        const label = shouldExpand
+            ? (isZh ? '收起导出位置' : 'Collapse export destinations')
+            : (isZh ? '展开导出位置' : 'Expand export destinations');
+        toggle.setAttribute('aria-expanded', shouldExpand ? 'true' : 'false');
+        toggle.setAttribute('aria-label', label);
+        toggle.title = label;
+    }
+    return shouldExpand;
 }
 
 // 显示文件夹选择器
@@ -38491,8 +38518,7 @@ function updateAddPostponedFooterSelection(panelType = null) {
     if (exportControl) exportControl.hidden = activePanelType !== 'tree';
     const exportBtn = document.getElementById('addPostponedTreeExportBtn');
     if (exportBtn) exportBtn.hidden = activePanelType !== 'tree';
-    const exportDestination = document.getElementById('addPostponedTreeExportDestination');
-    if (exportDestination) exportDestination.hidden = activePanelType !== 'tree';
+    if (activePanelType !== 'tree') setAddPostponedTreeExportExpanded(false);
     const isZh = currentLang === 'zh_CN';
     if (activePanelType === 'search') {
         selectedName.textContent = String(addPostponedSearchSelected.size || 0);

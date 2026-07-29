@@ -2008,6 +2008,30 @@
         <div class="modal-content add-postponed-modal">
             <div class="modal-header">
                 <h3 id="addPostponedModalTitle">添加到待复习</h3>
+                <div class="add-tree-export-control" id="addPostponedTreeExportControl">
+                    <button class="add-tree-export-toggle" id="addPostponedTreeExportToggle" type="button"
+                        aria-label="展开导出位置" aria-expanded="false" title="展开导出位置">
+                        <i class="fas fa-chevron-up" aria-hidden="true"></i>
+                    </button>
+                    <div class="add-tree-export-popover-anchor">
+                        <div class="add-tree-export-destination" id="addPostponedTreeExportDestination" hidden>
+                            <div class="manual-export-destination-group" role="group" aria-label="导出方向">
+                                <label class="manual-export-destination-option">
+                                    <input type="checkbox" name="addPostponedTreeExportDestination" value="github" data-manual-export-destination>
+                                    <span>GitHub</span>
+                                </label>
+                                <label class="manual-export-destination-option">
+                                    <input type="checkbox" name="addPostponedTreeExportDestination" value="local" data-manual-export-destination checked>
+                                    <span>本地</span>
+                                </label>
+                            </div>
+                        </div>
+                        <button class="modal-btn add-tree-export-btn" id="addPostponedTreeExportBtn" type="button"
+                            title="导出书签情况" aria-label="导出书签情况">
+                            <span id="addPostponedTreeExportText">导出</span>
+                        </button>
+                    </div>
+                </div>
                 <button class="modal-close" id="addPostponedModalClose">
                     <i class="fas fa-times"></i>
                 </button>
@@ -2103,24 +2127,6 @@
                     <span id="addTreeSelectedText">已选择</span>: <span id="addTreeSelectedName">-</span>
                 </div>
                 <div class="add-postponed-footer-actions">
-                    <div class="add-tree-export-control" id="addPostponedTreeExportControl">
-                        <div class="add-tree-export-destination" id="addPostponedTreeExportDestination">
-                            <div class="manual-export-destination-group" role="group" aria-label="导出方向">
-                                <label class="manual-export-destination-option">
-                                    <input type="checkbox" name="addPostponedTreeExportDestination" value="github" data-manual-export-destination>
-                                    <span>GitHub</span>
-                                </label>
-                                <label class="manual-export-destination-option">
-                                    <input type="checkbox" name="addPostponedTreeExportDestination" value="local" data-manual-export-destination checked>
-                                    <span>本地</span>
-                                </label>
-                            </div>
-                        </div>
-                        <button class="modal-btn add-tree-export-btn" id="addPostponedTreeExportBtn" type="button"
-                            title="导出书签情况" aria-label="导出书签情况">
-                            <span id="addPostponedTreeExportText">导出</span>
-                        </button>
-                    </div>
                     <button class="modal-btn" id="addPostponedCancelBtn">取消</button>
                     <button class="modal-btn primary" id="addPostponedConfirmBtn">添加</button>
                 </div>

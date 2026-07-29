@@ -1,21 +1,35 @@
 /* ==================== 添加到待复习弹窗 ==================== */
 .add-postponed-modal {
     max-width: 760px;
+    min-width: 0;
     width: 90%;
 }
 
 .add-postponed-modal .modal-body {
     padding: 0;
+    min-width: 0;
     overflow: hidden;
 }
 
 .add-postponed-modal .modal-header {
+    gap: 8px;
     padding: 9px 16px;
+    min-width: 0;
 }
 
 .add-postponed-modal .modal-header h3 {
-    font-size: 17px;
+    flex: 1 1 auto;
+    font-size: 16px;
     line-height: 1.2;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.add-postponed-modal .modal-header .add-tree-export-control {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
 }
 
 .add-postponed-modal .modal-close {
@@ -75,6 +89,7 @@
 
 .add-postponed-panel {
     display: none;
+    min-width: 0;
     padding: 20px;
     padding-left: 24px;
 }
@@ -84,6 +99,7 @@
 }
 
 .add-postponed-panel[data-panel="tree"] {
+    min-width: 0;
     padding: 8px 10px;
 }
 
@@ -101,7 +117,11 @@
 .add-bookmark-tree-list {
     height: 380px;
     max-height: 50vh;
-    overflow: auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: auto;
     border: 1px solid var(--border-color);
     border-radius: 8px;
     background: var(--bg-primary);
