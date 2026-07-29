@@ -46327,8 +46327,13 @@ function buildBrowsingRelatedContextExportPayload(groupIndex, beforeInput, after
     const beforeCount = normalizeRelatedHistoryContextCount(beforeInput, RELATED_HISTORY_CONTEXT_EXPORT_DEFAULT_BEFORE);
     const afterCount = normalizeRelatedHistoryContextCount(afterInput, RELATED_HISTORY_CONTEXT_EXPORT_DEFAULT_AFTER);
     const highlightedIndices = options.useHighlighted === true ? getBrowsingRelatedHighlightedGroupIndices() : [];
-    const centerIndices = highlightedIndices.length ? highlightedIndices : [safeIndex];
-    const centerSet = new Set(centerIndices);
+    // 上下文范围始终围绕右键点击的这一项展开。
+    // 橙色高亮可能包含同一书签的多条记录，不能把每条橙色记录都当成一个展开中心，
+    // 否则“此项上方/下方”会变成所有橙色项各自的上方/下方，范围会被意外扩大。
+    const centerIndices = [safeIndex];
+    // 范围中心和橙色标记是两件事：范围只围绕右键项展开，但范围内其他
+    // 跳转时已高亮的记录也要在导出文件里继续带 orange noteColor。
+    const selectedSet = new Set(highlightedIndices.length ? highlightedIndices : centerIndices);
     const exportIndexSet = new Set();
     centerIndices.forEach((centerIndex) => {
         const startIndex = Math.max(0, centerIndex - beforeCount);
@@ -46340,7 +46345,7 @@ function buildBrowsingRelatedContextExportPayload(groupIndex, beforeInput, after
     const range = normalizeBrowsingRelatedRange(browsingRelatedCurrentRange || 'day');
     const exportIndices = Array.from(exportIndexSet).sort((a, b) => a - b);
     const itemRows = exportIndices.map((index) => {
-        return buildBrowsingRelatedExportRow(groups[index], range, { selected: centerSet.has(index) });
+        return buildBrowsingRelatedExportRow(groups[index], range, { selected: selectedSet.has(index) });
     });
     const rows = buildBrowsingRelatedExportFolders(itemRows);
     const exportCount = itemRows.length;
@@ -46350,8 +46355,9 @@ function buildBrowsingRelatedContextExportPayload(groupIndex, beforeInput, after
         : (getBrowsingRankingSecondaryLabel(range, browsingRelatedTimeFilter) || '');
     const secondaryLabel = rawSecondaryLabel === getRankingExportText('all') ? '' : rawSecondaryLabel;
     const sortLabel = getBrowsingRelatedSortLabel();
-    const highlightedSummary = highlightedIndices.length
-        ? getBrowsingRelatedHighlightedSummaryLabel(highlightedIndices, groups)
+    const highlightedIndicesInContext = highlightedIndices.filter(index => exportIndexSet.has(index));
+    const highlightedSummary = highlightedIndicesInContext.length
+        ? getBrowsingRelatedHighlightedSummaryLabel(highlightedIndicesInContext, groups)
         : '';
     const contextLabel = highlightedIndices.length
         ? `${getRankingExportText('contextHighlightedSelected')}：${highlightedSummary}`
