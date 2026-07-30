@@ -23,6 +23,21 @@ It is also an ecosystem-related project for [Bookmark-Canvas](https://github.com
 | **Related Records** | **Add to Review** |
 | <img src="Screenshots%20and%20icons/v0.4.5/关联记录en.png" width="400"> | <img src="Screenshots%20and%20icons/v0.4.5/添加到待复习en.png" width="400"> |
 
+#### Bookmark Ecosystem
+
+<table>
+  <tr>
+    <th width="33.33%"><a href="https://github.com/Browser-bookmark-hub/Bookmark-Canvas">Bookmark-Canvas</a></th>
+    <th width="33.33%"><a href="https://github.com/Browser-bookmark-hub/Bookmark-Backup">Bookmark-Backup</a></th>
+    <th width="33.33%"><a href="https://github.com/Browser-bookmark-hub/Bookmark-Record-Recommend">Bookmark-Record-Recommend</a></th>
+  </tr>
+  <tr>
+    <td><img width="100%" alt="Bookmark Canvas Codex-processed workspace example" src="Screenshots%20and%20icons/Bookmark-Canvas-ecosystem/生态--书签画布--经过codex处理%20zh%20en.png"></td>
+    <td><img width="100%" alt="Bookmark Backup export example" src="Screenshots%20and%20icons/Bookmark-Canvas-ecosystem/生态--书签备份--画布示例--当前变化%20zh%20en.png"></td>
+    <td><img width="100%" alt="Bookmark Record and Recommend related-history example" src="Screenshots%20and%20icons/Bookmark-Canvas-ecosystem/生态--书签记录与推荐--画布示例--关联记录zh%20en.png"></td>
+  </tr>
+</table>
+
 ### Roadmap
 - [ ] **More languages**: the current UI was mainly built around Chinese and English. Traditional Chinese, French, Russian, Spanish, Arabic, Japanese, Korean, and other languages are welcome as community contributions. README translations can be added under [`docs/README/`](docs/README/). See [`docs/LIMITATIONS_AND_COMPROMISES.md#4`](docs/LIMITATIONS_AND_COMPROMISES.md#4-语言切换与新增语言需要重构或共建).
 - [ ] **Documentation co-building**: contributions are welcome for `AGENTS.md` / `CLAUDE.md` rule files, so different AI clients can better understand sync packages, output formats, and analysis boundaries. See [`AGENTS_template`](Bookmark-Record-Recommend-main/history_html/AGENTS_template/).
@@ -38,14 +53,6 @@ It is also an ecosystem-related project for [Bookmark-Canvas](https://github.com
 
 ### Changelog
 - [Release notes](https://github.com/Browser-bookmark-hub/Bookmark-Record-Recommend/releases)
-
-### References
-
-**Bookmark ecosystem**
-
-- [Bookmark-Canvas](https://github.com/Browser-bookmark-hub/Bookmark-Canvas)
-- [Bookmark-Record-Recommend](https://github.com/Browser-bookmark-hub/Bookmark-Record-Recommend)
-- [Bookmark-Backup](https://github.com/Browser-bookmark-hub/Bookmark-Backup)
 
 ### Core Algorithms
 Most views, filters, and exports can be rebuilt from the raw bookmark tree, browsing history, plus data processing or AI analysis. The three sections below are the plugin's real core: <ins>Bookmark Recommendation S-Score, Active-Time Tracking, and the Local Browsing-History Library</ins>. Replacing them would still require substantial state maintenance and algorithm code. The code blocks are core examples extracted from the current implementation; full logic lives in the linked modules.

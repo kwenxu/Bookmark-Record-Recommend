@@ -23,6 +23,21 @@
 | **关联记录** | **添加到待复习** |
 | <img src="../../Screenshots%20and%20icons/v0.4.5/关联记录zh.png" width="400"> | <img src="../../Screenshots%20and%20icons/v0.4.5/添加到待复习zh.png" width="400"> |
 
+#### 书签生态项目
+
+<table>
+  <tr>
+    <th width="33.33%"><a href="https://github.com/Browser-bookmark-hub/Bookmark-Canvas">书签画布</a></th>
+    <th width="33.33%"><a href="https://github.com/Browser-bookmark-hub/Bookmark-Backup">书签备份</a></th>
+    <th width="33.33%"><a href="https://github.com/Browser-bookmark-hub/Bookmark-Record-Recommend">书签记录与推荐</a></th>
+  </tr>
+  <tr>
+    <td><img width="100%" alt="书签画布经过 Codex 处理示例" src="../../Screenshots%20and%20icons/Bookmark-Canvas-ecosystem/生态--书签画布--经过codex处理%20zh%20en.png"></td>
+    <td><img width="100%" alt="书签备份导出示例" src="../../Screenshots%20and%20icons/Bookmark-Canvas-ecosystem/生态--书签备份--画布示例--当前变化%20zh%20en.png"></td>
+    <td><img width="100%" alt="书签记录与推荐关联记录示例" src="../../Screenshots%20and%20icons/Bookmark-Canvas-ecosystem/生态--书签记录与推荐--画布示例--关联记录zh%20en.png"></td>
+  </tr>
+</table>
+
 ### 路线图
 - [ ] **语言增加与调试**：当前主要围绕中英文实现，后续繁体中文、法语、俄语、西班牙语、阿拉伯语、日语、韩语等语言欢迎共建；README 翻译文档可以继续放在 [`docs/README/`](./)。限制说明见 [`LIMITATIONS_AND_COMPROMISES.md#4`](../LIMITATIONS_AND_COMPROMISES.md#4-语言切换与新增语言需要重构或共建)。
 - [ ] **文档共建**：欢迎共建 `AGENTS.md` / `CLAUDE.md` 约束文件，让不同 AI 客户端更好理解同步包、输出格式和分析边界。模板入口见 [`AGENTS_template`](../../Bookmark-Record-Recommend-main/history_html/AGENTS_template/)。
@@ -38,14 +53,6 @@
 
 ### 更新日志
 - [版本发布说明](https://github.com/Browser-bookmark-hub/Bookmark-Record-Recommend/releases)
-
-### 参考
-
-**生态项目**
-
-- 书签画布（[Bookmark-Canvas](https://github.com/Browser-bookmark-hub/Bookmark-Canvas)）
-- 书签记录与推荐（[Bookmark-Record-Recommend](https://github.com/Browser-bookmark-hub/Bookmark-Record-Recommend)）
-- 书签备份（[Bookmark-Backup](https://github.com/Browser-bookmark-hub/Bookmark-Backup)）
 
 ### 核心算法
 大部分视图、筛选和导出都可以基于原始书签树、浏览记录，再加上数据处理或 AI 分析重建；下面三块才是插件真正的核心能力：<ins>书签推荐 S 值计算公式、时间追踪、浏览历史本地库</ins>。它们即使被替代，也需要重新实现大量状态维护和算法代码。代码块是从当前实现抽出的核心示例，完整逻辑见对应模块。
